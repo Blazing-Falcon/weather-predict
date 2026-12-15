@@ -24,6 +24,7 @@ services:
     env_file: .env
     environment:
       DATA_ROOT: /data
+      ARROW_DEFAULT_MEMORY_POOL: system
     volumes:
       - ${NOWCAST_DATA:-./data}:/data
     mem_limit: 1500m
@@ -38,6 +39,7 @@ services:
     command: [nowcast, api, --host, 0.0.0.0, --port, '8000']
     environment:
       DATA_ROOT: /data
+      ARROW_DEFAULT_MEMORY_POOL: system
     volumes:
       - ${NOWCAST_DATA:-./data}:/data:ro
     ports:

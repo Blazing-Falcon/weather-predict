@@ -1,7 +1,7 @@
 import gzip
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -167,3 +167,20 @@ def test_duplicate_valid_time_fails_before_publishing(root):
     with pytest.raises(AssertionError, match="Duplicate BMKG key"):
         parse()
     assert not (root / SILVER).exists()
+
+
+def test_recent_rebuilds_only_the_previous_and_current_month(root):
+    now = datetime.now(UTC)
+    last = now.replace(day=1) - timedelta(days=1)
+    body = (FIXTURES / MALANG).read_text()
+
+    def month_of(stamp):
+        return body.replace("2026-11-", f"{stamp:%Y-%m}-")
+
+    archive(root, line(month_of(now), area_id=1), hour=f"{now:%Y-%m-%d}T12")
+    archive(root, line(month_of(last), area_id=2), hour=f"{last:%Y-%m-%d}T12")
+    archive(root, line(body, area_id=3), hour="2020-11-19T12")
+
+    assert parse("--recent").exit_code == 0
+    written = {path.parent.name for path in (root / "silver/bmkg_forecast").rglob("part.parquet")}
+    assert written == {f"month={now:%m}", f"month={last:%m}"}

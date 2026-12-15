@@ -3,6 +3,8 @@ from functools import cache
 from pathlib import Path
 
 import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
 
 from nowcast import config, paths, storage
 from nowcast.locks import file_lock
@@ -24,6 +26,9 @@ for field, dtype in (
     ("bmkg_analysis_time", UTC_US),
 ):
     SCHEMA = SCHEMA.append(pa.field(field, dtype))
+
+# Verification keys stay in Arrow; only pending rows are ever materialised as dicts.
+KEYS = ["t", "area_id", "lead_h", "model_version"]
 
 
 def reference_data(root):
@@ -48,37 +53,85 @@ def climate_percent(row, references):
 
 
 def fill_climatology(previous, references):
-    count = 0
-    for row in previous:
-        if row["clim_pct"] is None:
-            value = climate_percent(row, references())
-            if value is not None:
-                row["clim_pct"] = value
-                count += 1
-    return count
+    """Fill null climatology rows; only those rows are read as dicts."""
+    column = previous["clim_pct"].combine_chunks()
+    if not column.null_count:
+        return previous, 0
+    missing = pc.is_null(column)
+    rows = previous.take(pc.indices_nonzero(missing)).to_pylist()
+    values = [climate_percent(row, references()) for row in rows]
+    filled = sum(value is not None for value in values)
+    if not filled:
+        return previous, 0
+    replaced = pc.replace_with_mask(column, missing, pa.array(values, type=column.type))
+    index = previous.schema.get_field_index("clim_pct")
+    return previous.set_column(index, "clim_pct", replaced), filled
+
+
+def load_verification(path):
+    if not path.is_file():
+        return SCHEMA.empty_table()
+    table = pq.read_table(path, partitioning=None)
+    return pa.Table.from_arrays([table[name] for name in SCHEMA.names], schema=SCHEMA)
+
+
+def day_windows(part):
+    """One-day UTC windows covering every prediction time in the part."""
+    bounds = pc.min_max(pq.read_table(part, columns=["t"], partitioning=None)["t"]).as_py()
+    if bounds["min"] is None:
+        return
+    day = bounds["min"].astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    while day <= bounds["max"]:
+        yield day, day + timedelta(days=1)
+        day += timedelta(days=1)
+
+
+def pending_predictions(part, verification, window):
+    """Prediction rows in the [lo, hi) window whose verification key is not recorded yet."""
+    filters = [("t", ">=", window[0]), ("t", "<", window[1])]
+    predictions = pq.read_table(part, filters=filters, partitioning=None)
+    if verification.is_file():
+        verified = pq.read_table(verification, columns=KEYS, filters=filters, partitioning=None)
+    else:
+        verified = SCHEMA.empty_table().select(KEYS)
+    indexed = predictions.select(KEYS).append_column(
+        "__row", pa.array(range(predictions.num_rows), type=pa.int32())
+    )
+    pending = indexed.join(verified, keys=KEYS, join_type="left anti")
+    return predictions.take(pending.sort_by("__row")["__row"])
 
 
 def observed_windows(root, pending):
-    first = min(row["t"] for row in pending)
-    stop = max(row["t"] + timedelta(hours=row["lead_h"]) for row in pending)
+    """Observed rain per slot, and the pending rows whose whole window is observed."""
+    lookups = pending.select(["t", "lead_h", "area_id", "imerg_slot"]).to_pylist()
+    first = min(row["t"] for row in lookups)
+    stop = max(row["t"] + timedelta(hours=row["lead_h"]) for row in lookups)
+    # Only the slots the pending rows look at are kept; a backlog can span months.
+    needed = {
+        (row["t"] + i * SLOT, row["area_id"])
+        for row in lookups
+        for i in range(2 * row["lead_h"])
+    } | {(row["imerg_slot"], row["area_id"]) for row in lookups}
     rain = {
         (row["slot"], row["area_id"]): row["rain_mean_x10"]
         for row in read_slots(
             root / "silver" / "rain_kabkota",
-            min(first, min(row["imerg_slot"] for row in pending)),
+            min(first, min(row["imerg_slot"] for row in lookups)),
             stop,
             ["slot", "area_id", "rain_mean_x10"],
         )
+        if (row["slot"], row["area_id"]) in needed
     }
-    ready = []
-    for row in pending:
+    indices, peaks = [], []
+    for index, row in enumerate(lookups):
         window = [
             rain.get((row["t"] + i * SLOT, row["area_id"]))
             for i in range(2 * row["lead_h"])
         ]
         if None not in window:
-            ready.append((row, max(window)))
-    return rain, ready
+            indices.append(index)
+            peaks.append(max(window))
+    return rain, list(zip(pending.take(pa.array(indices, pa.int64())).to_pylist(), peaks))
 
 
 def motion_values(root, first, stop):
@@ -135,27 +188,34 @@ def verify_pending(root: Path) -> int:
     predictions = root / "gold" / "predictions"
     references = cache(lambda: reference_data(root))
     card_for = cache(model_card)
+    logger = get_logger(__name__)
     count = 0
     for part in sorted(predictions.glob("year=*/month=*/part.parquet")):
         output = root / "gold" / "verification" / part.relative_to(predictions)
-        previous = read_rows(output)
         # Climatology depends only on area and local time, so it can be filled later.
-        refilled = fill_climatology(previous, references)
-        if refilled:
-            storage.write_table(pa.Table.from_pylist(previous, schema=SCHEMA), output)
-            get_logger(__name__).info("Filled climatology for %d verified rows", refilled)
-        done = {KEY(row) for row in previous}
-        pending = [row for row in read_rows(part) if KEY(row) not in done]
-        if not pending:
-            continue
-        rain, ready = observed_windows(root, pending)
+        if output.is_file() and pq.read_table(output, columns=["clim_pct"])["clim_pct"].null_count:
+            previous, refilled = fill_climatology(load_verification(output), references)
+            if refilled:
+                storage.write_table(previous, output)
+                logger.info("Filled climatology for %d verified rows", refilled)
+        # One day at a time keeps the join and the pending rows small.
+        rain, ready = {}, []
+        for window in day_windows(part):
+            pending = pending_predictions(part, output, window)
+            if pending.num_rows:
+                window_rain, window_ready = observed_windows(root, pending)
+                rain.update(window_rain)
+                ready.extend(window_ready)
         if not ready:
             continue
         new = verified_rows(root, ready, rain, references, card_for)
-        rows = previous + new
-        assert len(rows) == len({KEY(row) for row in rows}), "Duplicate verification keys"
+        # The anti-join already excluded verified keys; this catches duplicates inside the part.
+        assert len(new) == len({KEY(row) for row in new}), "Duplicate verification keys"
+        table = pa.concat_tables(
+            [load_verification(output), pa.Table.from_pylist(new, schema=SCHEMA)]
+        )
         output.parent.mkdir(parents=True, exist_ok=True)
-        storage.write_table(pa.Table.from_pylist(rows, schema=SCHEMA), output)
+        storage.write_table(table, output)
         count += len(new)
     return count
 

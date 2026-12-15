@@ -61,9 +61,13 @@ def write_json(path: Path, values: dict, *, indent: int | None = 2, allow_nan: b
     write_bytes(path, (json.dumps(values, indent=indent, allow_nan=allow_nan) + "\n").encode("utf-8"))
 
 
+# Small row groups let time filters skip most of a month instead of decoding all of it.
+ROW_GROUP_ROWS = 65_536
+
+
 def write_table(table: pa.Table, path: Path) -> None:
     with atomic_write(path) as file:
-        pq.write_table(table, file, compression="zstd")
+        pq.write_table(table, file, compression="zstd", row_group_size=ROW_GROUP_ROWS)
 
 
 def month_path(directory: Path, month: date | datetime, part: str | None = None) -> Path:

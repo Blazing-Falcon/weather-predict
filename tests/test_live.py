@@ -213,6 +213,36 @@ def test_verify_fills_missing_climatology(root):
     assert [row["clim_pct"] for row in read_rows(part)] == [25]
 
 
+def test_verify_only_materialises_pending_rows(root):
+    """A verified backlog stays in Arrow: only pending rows leave the table."""
+    verified = [
+        prediction(lead=lead, t=T - timedelta(hours=hour)) | {"verified_at": ISSUED, "observed": True}
+        for hour in range(1, 400)
+        for lead in (1, 2)
+    ]
+    part = month_path(root / "gold" / "verification", T, "part.parquet")
+    write(part, verified, verify.SCHEMA)
+    predictions = month_path(root / "gold" / "predictions", T, "part.parquet")
+    write(
+        predictions,
+        [row | {"verified_at": None, "observed": None} for row in verified] + [prediction()],
+        verify.SCHEMA,
+    )
+
+    table = verify.load_verification(part)
+    assert table.num_rows == len(verified)
+    # No climatology rows at all: the table comes back untouched, not rebuilt.
+    assert verify.fill_climatology(table, lambda: ({1: 7}, {}))[0] is table
+    window = datetime(2000, 1, 1, tzinfo=UTC), datetime(2100, 1, 1, tzinfo=UTC)
+    [pending] = verify.pending_predictions(predictions, part, window).to_pylist()
+    assert score.KEY(pending) == score.KEY(prediction())
+
+    write_slots(root, "cloud_kabkota", [cloud(T, 10)], CLOUD_SCHEMA, "part-himawari.parquet")
+    write_slots(root, "rain_kabkota", [rain(ANCHOR, 5), rain(T, 1), rain(T + HALF, 5)], RAIN_SCHEMA)
+    assert verify.verify_pending(root) == 1
+    assert len(read_rows(part)) == len(verified) + 1
+
+
 @pytest.mark.parametrize(
     ("alignment", "wet"), [("before", True), ("after", False), ("centred", True)]
 )

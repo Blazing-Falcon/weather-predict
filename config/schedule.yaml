@@ -7,7 +7,7 @@
     - {name: imerg_tick, command: [imerg, tick], every: 600}
     - {name: live_daily, command: [live, daily], every: 3600}
     - {name: gauges_metar, command: [gauges, metar], every: 3600}
-    - {name: retention, command: [retention], at: '01:30'}
+    - {name: retention, command: [retention], every: 3600}
     - {name: disk, command: [disk], at: '01:45'}
 - name: bmkg
   jobs:

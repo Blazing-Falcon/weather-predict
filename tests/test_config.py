@@ -17,7 +17,7 @@ def test_settings():
 
 def test_retention():
     retention = config.retention()
-    assert retention["budget_gb"] == 8
+    assert retention["budget_gb"] == 2
     assert retention["datasets"]["silver/rain_kabkota"]["keep"] == "10 years"
 
 

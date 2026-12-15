@@ -65,8 +65,8 @@ def test_month_partitions_with_short_window(root):
 
 def test_run_and_hour_partitions(root):
     bmkg = root / "bronze/bmkg"
-    run = write(bmkg / "run=2025-03-01T03/points.jsonl.gz")
-    later_run = write(bmkg / "run=2025-03-01T04/points.jsonl.gz")
+    run = write(bmkg / "run=2025-12-01T03/points.jsonl.gz")
+    later_run = write(bmkg / "run=2025-12-01T04/points.jsonl.gz")
     himawari = root / "bronze/himawari/date=2026-02-28"
     hour = write(himawari / "hour=20/scan.dat")
     later_hour = write(himawari / "hour=21/scan.dat", mtime=NOW - timedelta(days=1))

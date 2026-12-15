@@ -35,7 +35,7 @@ There are 519 areas. 514 are administrative kab/kota (`is_admin`). The other 5 a
 | `bronze/imerg` | `year/month/<title>.nc4` | 7 days | OPeNDAP crop of IMERG Early precipitation, one file per 30-min granule |
 | `bronze/mergir` | `year/month/<title>` | 7 days | OPeNDAP crop of MERGIR brightness temperature, two frames per hourly file |
 | `bronze/himawari` | `date=YYYY-MM-DD/hour=HH/HS_H09_..._B13_FLDK_R20_S0510.DAT.bz2` | 6 hours | Himawari-9 band 13 segments 5 to 7 for each 10-min scan |
-| `bronze/bmkg` | `run=YYYY-MM-DDTHH/sentinel=<stamp>.jsonl.gz`, `sweep=<stamp>-<n>.jsonl.gz` | 12 months | Every BMKG HTTP response as one JSON line (`area_id`, `adm4`, `fetched_at`, `http_status`, `body`), 50 lines per sweep file |
+| `bronze/bmkg` | `run=YYYY-MM-DDTHH/sentinel=<stamp>.jsonl.gz`, `sweep=<stamp>-<n>.jsonl.gz` | 3 months | Every BMKG HTTP response as one JSON line (`area_id`, `adm4`, `fetched_at`, `http_status`, `body`), 50 lines per sweep file |
 | `bronze/bmkg/_dlq` | `date=YYYY-MM-DD/run=HH.jsonl.gz` | 3 months | BMKG steps that failed validation, with the reason |
 | `bronze/gauges` | `ghcnh/date=.../*.psv`, `metar/date=.../*.json` | 7 days | Raw GHCNh station-year files and METAR responses |
 
@@ -94,4 +94,4 @@ Map frame layers:
 
 ## Disk Budget
 
-`config/retention.yaml` sets each window and an 8 GB budget for `DATA_ROOT` without `tmp/`. `nowcast retention` deletes whole partitions past their window (files by modification time where a dataset has no time partitions). `nowcast disk` prints the size of each dataset and exits with code 1 above the budget.
+`config/retention.yaml` sets each window and a 2 GB budget for `DATA_ROOT` without `tmp/`. `nowcast retention` deletes whole partitions past their window (files by modification time where a dataset has no time partitions). `nowcast disk` prints the size of each dataset and exits with code 1 above the budget.

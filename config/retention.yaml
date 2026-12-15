@@ -1,8 +1,8 @@
 # Retention windows per dataset. The retention job deletes whole partitions older than their window.
-budget_gb: 8            # disk check fails above this (DATA_ROOT without tmp/)
+budget_gb: 2            # disk check fails above this (DATA_ROOT without tmp/)
 
 datasets:
-  bronze/bmkg:           {keep: 12 months}
+  bronze/bmkg:           {keep: 3 months}
   bronze/bmkg/_dlq:      {keep: 3 months}
   bronze/imerg:          {keep: 7 days}
   bronze/mergir:         {keep: 7 days}

@@ -13,7 +13,6 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import typer
 from numpy.typing import NDArray
-from pyproj import Proj
 
 from nowcast import config, http, paths
 from nowcast.cloud import CLOUD_PARTS, CloudMotion, cloud_rows, valid_tb
@@ -68,6 +67,8 @@ def block_mean(tb: NDArray, index: NDArray, grid: Grid) -> NDArray[np.float32]:
 
 def _check_coverage(area, grid: Grid, segments: list[int]) -> None:
     south_y, north_y = area.area_extent[1::2]
+    from pyproj import Proj
+
     proj = Proj(area.crs)
     longitudes = np.linspace(94, 142, 481)
     bounds = []

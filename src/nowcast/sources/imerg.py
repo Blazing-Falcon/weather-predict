@@ -8,7 +8,6 @@ from pathlib import Path
 from time import perf_counter
 from typing import Annotated
 
-import h5py
 import httpx
 import numpy as np
 import pyarrow as pa
@@ -93,6 +92,8 @@ def select_granules(entries: list[dict], start: datetime, end: datetime) -> list
 
 
 def read_crop(path: Path | io.BytesIO, grid: Grid) -> NDArray:
+    import h5py
+
     variable = config.settings()["imerg"]["variable"]
     with h5py.File(path, "r") as file:
         dataset = file[variable]

@@ -11,13 +11,11 @@ from typing import Annotated
 import httpx
 import pyarrow as pa
 import pyarrow.parquet as pq
-import shapely
 import typer
 
 from nowcast import config, http, paths
 from nowcast.locks import directory_lock
 from nowcast.log import get_logger
-from nowcast.registry.membership import admin_areas
 from nowcast.storage import month_path, write_bytes, write_table
 from nowcast.timeslots import UTC_US
 
@@ -145,6 +143,10 @@ def parse_metar(payload: list[dict]) -> list[dict]:
 
 
 def assign_areas(rows: list[dict]) -> None:
+    import shapely
+
+    from nowcast.registry.membership import admin_areas  # deferred: pulls in geopandas
+
     areas = admin_areas([])
     tree = shapely.STRtree(areas.geometry.array)
     area_ids = areas["area_id"].to_numpy()

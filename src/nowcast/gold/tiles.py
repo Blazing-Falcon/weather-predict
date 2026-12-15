@@ -6,7 +6,6 @@ from typing import Annotated
 import numpy as np
 import typer
 from numpy.typing import NDArray
-from PIL import Image
 
 from nowcast import config, paths
 from nowcast.cloud import valid_tb
@@ -40,6 +39,8 @@ def write_bounds(root: Path, rain: Grid, cloud: Grid) -> None:
 
 
 def write_image(path: Path, pixels: NDArray, format: str, **options) -> None:
+    from PIL import Image
+
     path.parent.mkdir(parents=True, exist_ok=True)
     with atomic_write(path) as file:
         Image.fromarray(pixels[::-1]).save(file, format=format, **options)

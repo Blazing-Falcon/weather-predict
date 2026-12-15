@@ -4,7 +4,6 @@ from operator import itemgetter
 from pathlib import Path
 from typing import Annotated
 
-import lightgbm as lgb
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -71,6 +70,8 @@ def predict(root: Path, pending: list[datetime]) -> tuple[pa.Table, dict]:
     frame = live_features(root, pending, lag)
     predictions = []
     directory = root / "models" / version
+    import lightgbm as lgb  # deferred: pulls in pandas
+
     for lead, details in card["leads"].items():
         booster = lgb.Booster(model_file=str(directory / f"model_lead{lead}.txt"))
         features = frame.rename(columns={f"clim_p{lead}": "clim_p"})[card["features"]]

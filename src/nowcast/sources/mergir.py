@@ -6,10 +6,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
-import cv2
-import h5py
 import httpx
 import numpy as np
 import pyarrow as pa
@@ -26,6 +24,9 @@ from nowcast.sources import earthdata
 from nowcast.storage import atomic_write, month_path, write_json, write_table
 from nowcast.timeslots import HOUR, SLOT, UTC_US, month_ranges, next_month, slot_range
 from nowcast.zonal import Zonal
+
+if TYPE_CHECKING:
+    import h5py
 
 MANIFEST_SCHEMA = pa.schema([
     ("name", pa.string()),
@@ -54,7 +55,7 @@ def select_granules(entries: list[dict], start: datetime, end: datetime) -> list
     return [granules[slot] for slot in sorted(granules)]
 
 
-def _verify_time(file: h5py.File, slot: datetime) -> None:
+def _verify_time(file: "h5py.File", slot: datetime) -> None:
     def value(raw: str | bytes) -> str:
         return raw.decode() if isinstance(raw, bytes) else raw
 
@@ -94,6 +95,8 @@ def _verify_time(file: h5py.File, slot: datetime) -> None:
 def read_crop(
     path: Path | io.BytesIO, grid: Grid, *, verify_slot: datetime | None = None
 ) -> NDArray:
+    import h5py
+
     with h5py.File(path, "r") as file:
         dataset = file[config.settings()["mergir"]["variable"]]
         if dataset.shape != (2, grid.height, grid.width) or dataset.dtype != np.int16:
@@ -268,6 +271,8 @@ def _record_backfill_month(
 def _cloud_processors(grid: Grid) -> tuple[Zonal, CloudMotion]:
     membership = pq.read_table(paths.zone("ref") / "mergir_membership.parquet")
     zonal = Zonal(membership, grid.width * grid.height)
+    import cv2
+
     cv2.setNumThreads(1)
     motion = CloudMotion(grid, config.settings()["mergir"]["flow"])
     get_logger(__name__).info("MERGIR pixel size %.3f km, smoothing sigma %.2f px",

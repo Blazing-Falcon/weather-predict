@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime, timedelta
 
+import lightgbm
 import numpy as np
 import pandas as pd
 import pyarrow as pa
@@ -154,7 +155,7 @@ def test_score_leakage_and_first_write(root, monkeypatch):
             assert frame.iloc[0]["cold_trend_1h"] == 10
             return np.full(len(frame), predicted)
 
-    monkeypatch.setattr(score.lgb, "Booster", Booster)
+    monkeypatch.setattr(lightgbm, "Booster", Booster)
     monkeypatch.setattr(score, "live_features", lambda *args: truncated)
     seed(cloud_rows[:2], rain_rows)
     assert score.score_pending(root, ISSUED) == 0

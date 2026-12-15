@@ -1,11 +1,12 @@
 import numpy as np
 import pyarrow as pa
 from numpy.typing import NDArray
-from scipy.sparse import csr_matrix
 
 
 class Zonal:
     def __init__(self, membership: pa.Table, cells: int) -> None:
+        from scipy.sparse import csr_matrix
+
         self.area_ids, rows = np.unique(membership["area_id"].to_numpy(), return_inverse=True)
         weights = membership["weight"].to_numpy()
         positive = weights > 0

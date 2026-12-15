@@ -3,7 +3,6 @@ import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-import h5py
 import httpx
 import numpy as np
 from numpy.typing import NDArray
@@ -96,6 +95,8 @@ def fetch_mergir_grid() -> None:
     data = {"source": title, "fetched_at": datetime.now(UTC).isoformat(timespec="seconds")}
     logger = get_logger(__name__)
     logger.info("MERGIR source %s", title)
+    import h5py
+
     with h5py.File(io.BytesIO(content), "r") as file:
         for axis, endpoints in (("lat", (-11.4797, 6.4948)), ("lon", (94.0198, 141.9665))):
             values = np.round(np.asarray(file[axis], dtype=np.float64), 6)

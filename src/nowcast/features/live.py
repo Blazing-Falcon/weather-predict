@@ -1,7 +1,6 @@
 import math
 from datetime import UTC, datetime, timedelta
 
-import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -86,6 +85,8 @@ def live_features(root, pending, lag):
     zone = "CASE tz " + " ".join(
         f"WHEN '{name}' THEN {offset}" for name, offset in LOCAL_OFFSETS.items()
     ) + " END"
+    import duckdb
+
     with duckdb.connect(config={"threads": 1}) as connection:
         for name, table in tables.items():
             connection.register(name, table)

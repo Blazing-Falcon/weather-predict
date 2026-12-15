@@ -1,6 +1,5 @@
 from datetime import datetime
 
-import cv2
 import numpy as np
 import pyarrow as pa
 from numpy.typing import NDArray
@@ -24,9 +23,9 @@ CLOUD_SCHEMA = pa.schema([
     ("flow_kmh", pa.uint8()),
 ])
 PRESETS = {
-    "ultrafast": cv2.DISOPTICAL_FLOW_PRESET_ULTRAFAST,
-    "fast": cv2.DISOPTICAL_FLOW_PRESET_FAST,
-    "medium": cv2.DISOPTICAL_FLOW_PRESET_MEDIUM,
+    "ultrafast": "DISOPTICAL_FLOW_PRESET_ULTRAFAST",
+    "fast": "DISOPTICAL_FLOW_PRESET_FAST",
+    "medium": "DISOPTICAL_FLOW_PRESET_MEDIUM",
 }
 
 
@@ -47,7 +46,9 @@ def features(
 
 class CloudMotion:
     def __init__(self, grid: Grid, settings: dict) -> None:
-        self.dis = cv2.DISOpticalFlow_create(PRESETS[settings["preset"]])
+        import cv2  # deferred: most commands import this module only for CLOUD_PARTS
+
+        self.dis = cv2.DISOpticalFlow_create(getattr(cv2, PRESETS[settings["preset"]]))
         self.y, self.x = np.indices((grid.height, grid.width), dtype=np.float32)
         mid_lat = np.mean(grid.lat[[0, -1]])
         lat_step = np.diff(grid.lat).mean()
@@ -65,10 +66,14 @@ class CloudMotion:
         return (np.clip((self.warm_k - filled) / self.range_k, 0, 1) * 255).astype(np.uint8)
 
     def field(self, previous: NDArray, current: NDArray) -> NDArray[np.float32]:
+        import cv2
+
         flow = self.dis.calc(previous, current, None)
         return cv2.GaussianBlur(flow, (0, 0), self.sigma)
 
     def advect(self, cold: NDArray, flow: NDArray, steps: int) -> NDArray[np.float32]:
+        import cv2
+
         return cv2.remap(
             cold, self.x - steps * flow[..., 0], self.y - steps * flow[..., 1],
             cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0,

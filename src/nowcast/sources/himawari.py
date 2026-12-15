@@ -104,13 +104,16 @@ def _check_coverage(area, grid: Grid, segments: list[int]) -> None:
 
 
 def decode(files: list[Path], index_path: Path, grid: Grid, source: dict) -> NDArray:
+    import dask
     from satpy import Scene
 
     band = source["band"]
     scene = Scene(reader="ahi_hsd", filenames=[str(file) for file in files])
     scene.load([band], calibration="brightness_temperature", pad_data=False)
     dataset = scene[band]
-    values = dataset.values
+    # One chunk at a time: the default thread pool decodes every segment at once, which doubles the peak.
+    with dask.config.set(scheduler="synchronous"):
+        values = dataset.values
     started = perf_counter()
     index = None
     if index_path.exists():

@@ -233,7 +233,10 @@ def file_dataset(directory, dataset):
 
 def bmkg_preview(path):
     with gzip.open(path, "rt") as stream:
-        record = json.loads(stream.readline())
+        # Redirect responses (301) are stored ahead of the final answer and carry an HTML body.
+        record = next(
+            record for record in map(json.loads, stream) if record["http_status"] == 200
+        )
     body = json.loads(record["body"])
     steps = [step for point in body["data"] for day in point["cuaca"] for step in day]
     return {

@@ -506,8 +506,9 @@ def test_pipeline_bmkg_preview(client, tmp_path):
         "fetched_at": "2026-11-21T05:00:00Z", "http_status": 200,
         "body": json.dumps({"lokasi": location, "data": [{"cuaca": [[step, step], [step]]}]}),
     }
+    redirect = {**record, "http_status": 301, "body": "<html>301 Moved Permanently</html>"}
     with gzip.open(directory / "answers.jsonl.gz", "wt") as stream:
-        stream.write(json.dumps(record) + "\n")
+        stream.write(json.dumps(redirect) + "\n" + json.dumps(record) + "\n")
     (directory / "_dlq").mkdir()
     (directory / "_dlq/bad.jsonl").write_text("invalid")
     data = client.get("/api/pipeline/node/br_bmkg").json()

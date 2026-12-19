@@ -173,6 +173,35 @@ def test_score_leakage_and_first_write(root, monkeypatch):
     assert json.loads((root / "state" / "health" / "score.json").read_text())["rows"] == 2
 
 
+def test_score_only_materialises_the_scored_slot(root, monkeypatch):
+    """Earlier slots of the month stay in Arrow and keep their rows and order."""
+    part = month_path(root / "gold" / "predictions", T, "part.parquet")
+    earlier = [prediction(t=T - n * HALF, lead=lead) for n in range(1, 400) for lead in (1, 2)]
+    write(part, [*earlier, prediction()], score.SCHEMA)
+    before = pq.ParquetFile(part).read()
+    scored = [prediction(probability=10), prediction(lead=2)]
+    for row in scored:
+        del row["issued_at"]
+    table = pa.Table.from_pylist(scored, schema=score.SCHEMA.remove(0))
+    monkeypatch.setattr(score, "issue_slots", lambda *args: [T])
+    monkeypatch.setattr(score, "predict", lambda *args: (table, {"leads": {"1": {}, "2": {}}}))
+    loaded = []
+
+    def read(path, **options):
+        rows = read_rows(path, **options)
+        loaded.append(len(rows))
+        return rows
+
+    monkeypatch.setattr(score, "read_rows", read)
+    assert score.score_pending(root, ISSUED) == 1
+    assert loaded == [1]
+    after = pq.ParquetFile(part).read()
+    assert after.schema == score.SCHEMA
+    assert after.slice(0, before.num_rows).equals(before)
+    [added] = after.slice(before.num_rows).to_pylist()
+    assert score.KEY(added) == score.KEY(prediction(lead=2))
+
+
 def test_verify_waits_and_keeps_the_first_result(root):
     write(
         month_path(root / "gold" / "predictions", T, "part.parquet"),

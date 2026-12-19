@@ -139,7 +139,7 @@ def score_pending(root: Path, now: datetime) -> int:
         }
         for t in pending:
             part = month_path(root / "gold" / "predictions", t, "part.parquet")
-            existing = read_rows(part)
+            existing = read_rows(part, filters=[("t", "==", t)])
             keys = {KEY(row) for row in existing}
             rows = table.filter(pc.equal(table["t"], pa.scalar(t))).to_pylist()
             new = [row for row in rows if KEY(row) not in keys]
@@ -154,7 +154,15 @@ def score_pending(root: Path, now: datetime) -> int:
                 for row in new:
                     row["issued_at"] = issued_at
                 part.parent.mkdir(parents=True, exist_ok=True)
-                storage.write_table(pa.Table.from_pylist(existing + new, schema=SCHEMA), part)
+                # The month stays in Arrow: as dicts it needs over a gigabyte.
+                previous = (
+                    pq.read_table(part, partitioning=None).cast(SCHEMA)
+                    if part.is_file()
+                    else SCHEMA.empty_table()
+                )
+                storage.write_table(
+                    pa.concat_tables([previous, pa.Table.from_pylist(new, schema=SCHEMA)]), part
+                )
                 count += len(new)
 
             attempted = {KEY(row) for row in rows}

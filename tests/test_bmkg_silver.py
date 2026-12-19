@@ -130,6 +130,27 @@ def test_dead_letter_and_byte_identical_rebuild(root):
     assert [(root / name).read_bytes() for name in (SILVER, DLQ)] == before
 
 
+def test_missing_rain_amount_is_null_but_invalid_is_rejected(root):
+    body = json.loads((FIXTURES / MALANG).read_text())
+    steps = [step for day in body["data"][0]["cuaca"] for step in day]
+    del steps[0]["tp"]
+    steps[1]["tp"] = None
+    steps[2]["tp"] = "1.2"
+    steps[3]["tp"] = -1
+    archive(root, line(body))
+
+    assert parse().exit_code == 0
+    rows = pq.ParquetFile(root / SILVER).read().to_pylist()
+    assert len(rows) == 15
+    assert [row["tp_x10"] for row in rows[:2]] == [None, None]
+    assert None not in [row["tp_x10"] for row in rows[2:]]
+    with gzip.open(root / DLQ, "rt", encoding="utf-8") as stream:
+        assert [json.loads(raw)["reason"] for raw in stream] == [
+            "tp missing or non-numeric",
+            "tp out of range",
+        ]
+
+
 def test_skips_failed_requests_and_invalid_body(root, caplog, monkeypatch):
     monkeypatch.setattr(bmkg, "get_logger", logging.getLogger)
     error = (FIXTURES / "bmkg_error_unknown_code.json").read_text()

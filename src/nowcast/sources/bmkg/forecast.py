@@ -68,6 +68,9 @@ def forecast_values(step: dict, lead: float) -> dict:
         raise ValueError("lead_h must be an integer")
     for field, (minimum, maximum) in RANGES.items():
         value = step.get(field)
+        # BMKG can omit the rain amount; the weather code still says whether it rains.
+        if field == "tp" and value is None:
+            continue
         if type(value) not in (int, float) or (
             isinstance(value, float) and not math.isfinite(value)
         ):
@@ -79,7 +82,7 @@ def forecast_values(step: dict, lead: float) -> dict:
     return {
         "lead_h": int(lead),
         "weather": int(step["weather"]),
-        "tp_x10": round(step["tp"] * 10),
+        "tp_x10": None if step.get("tp") is None else round(step["tp"] * 10),
         "tcc_pct": int(step["tcc"]),
         "t": round(step["t"]),
         "hu_pct": int(step["hu"]),

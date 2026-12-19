@@ -47,7 +47,7 @@ NASA backfills delete each month's bronze crops when the month is done. The Hima
 |---|---|---|---|
 | `silver/rain_kabkota` | `part.parquet`, `_manifest.parquet` | 10 years | `slot`, `area_id`, `rain_mean_x10` (area-weighted mean, mm/h), `rain_max_x10`, `wet_pct` (share of the area at 0.1 mm/h or more), `product_version` (V07B, V07C). The manifest has one row per granule. |
 | `silver/cloud_kabkota` | `part-mergir.parquet` (source 1), `part-himawari.parquet` (source 2), one manifest per source | 10 years | `slot`, `area_id`, `source`, `tb_min` (K), `tb_mean_x10`, `cold_pct` (share below 233 K), `adv1_pct` to `adv3_pct` (cold share advected 1, 2, 3 h ahead), `flow_kmh` |
-| `silver/bmkg_forecast` | `part.parquet` | 3 years | `analysis_time`, `first_seen`, `area_id`, `adm4`, `valid_time`, `lead_h`, `weather` (BMKG code), `tp_x10`, `tcc_pct`, `t`, `hu_pct`, `ws_x10`, `wd_deg` |
+| `silver/bmkg_forecast` | `part.parquet` | 3 years | `analysis_time`, `first_seen`, `area_id`, `adm4`, `valid_time`, `lead_h`, `weather` (BMKG code), `tp_x10` (null when BMKG omits it), `tcc_pct`, `t`, `hu_pct`, `ws_x10`, `wd_deg` |
 | `silver/gauge_obs` | `part-ghcnh.parquet`, `part-metar.parquet` | 10 years | `station_id`, `source`, `obs_time`, `lat`, `lon`, `area_id`, `wx` (rain groups), `is_rain`, `precip_mm` |
 
 Rain and cloud rows exist for each of the 514 admin areas and each 30-min slot. MERGIR covers 2016-01 to 2026-10 and is the training history; Himawari is the live cloud source from 2026-11.
